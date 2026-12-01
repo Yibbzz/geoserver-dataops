@@ -2,7 +2,8 @@ name: Sources
 
 # Each source type against its real service (tests/test_live_sources.py), daily: a provider that changes
 # its API shows at once. The results are the README's source badges: tests/live_badges.py writes one
-# shields.io endpoint file per source to the `badges` branch. The run fails when any source does.
+# shields.io endpoint file per source to the `badges` branch. The run fails when any source does; a service that is down
+# (tests/live_outages.py) is asked again, then its badge says `unreachable`, and the run carries on.
 on:
   schedule:
     - cron: '17 4 * * *'

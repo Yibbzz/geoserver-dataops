@@ -153,7 +153,7 @@ configops refresh -C my-geoserver --from loaded.txt
 - **Downloads aren't trusted.** GDAL may only open them as data formats, and what an archive unpacks to is limited.
 - **Checked before it runs.** `dataops validate` reads the files without a network; problems come out as `file:line`.
 - **Only what's needed is fetched.** Cloud-Optimised GeoTIFFs (USGS elevation) are read in place for the area alone, a selection is cropped to its area, and an unchanged file or table isn't fetched again.
-- **Every source is checked daily** against its real service, so a provider changing its API shows on the badges above.
+- **Every source is checked daily** against its real service, so a provider changing its API shows on the badges above (`unreachable`: its service was down).
 
 ## What to know
 
