@@ -1,5 +1,5 @@
 """The README's source badges from a run of the live checks: one shields.io endpoint file per source,
-`passing` or `failing` (or `not run`), written by .github/workflows/sources.yaml to the `badges` branch.
+`passing` or `failing` (or `unreachable`, its service being down, or `not run`), written by .github/workflows/sources.yaml to the `badges` branch.
 
     python tests/live_badges.py OUT_DIR RESULTS.xml...      (JUnit XML, from pytest --junitxml)
 """
@@ -9,6 +9,8 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+from live_outages import PREFIX
 
 # badge id -> (label, the tests that decide it: test_live_sources' case, or a test's name)
 BADGES = {
@@ -28,7 +30,7 @@ OTHER_TESTS = {"test_a_plain_path_is_a_folder": "files-folder", "test_sftp_lists
 
 
 def results(paths: list[str]) -> dict[str, str]:
-    """badge id -> passing, failing or not run."""
+    """badge id -> passing, failing, unreachable or not run."""
     states: dict[str, list[str]] = {}
     for path in paths:
         for case in ET.parse(path).getroot().iter("testcase"):
@@ -38,11 +40,14 @@ def results(paths: list[str]) -> dict[str, str]:
             if badge not in BADGES:
                 continue
             failed = case.find("failure") is not None or case.find("error") is not None
-            states.setdefault(badge, []).append("failing" if failed else "not run" if case.find("skipped") is not None else "passing")
+            skipped = case.find("skipped")
+            down = skipped is not None and PREFIX in skipped.get("message", "")
+            states.setdefault(badge, []).append(
+                "failing" if failed else "unreachable" if down else "not run" if skipped is not None else "passing")
     # several tests for one badge: any failure fails it
     found = {}
     for badge, seen in states.items():
-        found[badge] = "failing" if "failing" in seen else "passing" if "passing" in seen else "not run"
+        found[badge] = next(s for s in ("failing", "unreachable", "passing", "not run") if s in seen)
     return found
 
 
@@ -50,7 +55,7 @@ def main(out: str, paths: list[str]) -> int:
     folder = Path(out)
     folder.mkdir(parents=True, exist_ok=True)
     found = results(paths)
-    colors = {"passing": "brightgreen", "failing": "red", "not run": "lightgrey"}
+    colors = {"passing": "brightgreen", "failing": "red", "unreachable": "orange", "not run": "lightgrey"}
     for badge, label in BADGES.items():
         state = found.get(badge, "not run")
         (folder / f"{badge}.json").write_text(json.dumps(

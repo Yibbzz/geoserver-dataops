@@ -5,7 +5,8 @@ shouldn't block a merge. Needs the internet, PostGIS (TEST_DB_*) and GDAL:
 
     LIVE_SOURCES=1 TEST_DB_HOST=localhost ... pytest tests/test_live_sources.py -v
 
-Products are small and long-lived public ones; a badge that fails means the source or the code changed.
+Products are small and long-lived public ones; a badge that fails means the source or the code changed. A service that
+is down (tests/live_outages.py) is asked three times, then skipped: its badge says unreachable.
 """
 
 import os
@@ -16,6 +17,7 @@ import pytest
 import requests
 
 from geoserver_dataops.cli import main
+from live_outages import PREFIX, outage
 from test_sync_integration import env, schemas  # noqa: F401 (fixtures)
 
 pytestmark = [pytest.mark.live,
@@ -97,22 +99,46 @@ def run(capsys, *args) -> tuple[int, str]:
     return code, out.out + out.err
 
 
+def run_again_when_down(capsys, *args) -> tuple[int, str]:
+    """run(), three times when the service is down or busy; down all three times, the test is skipped."""
+    for pause in (60, 120, None):
+        code, out = run(capsys, *args)
+        down = outage(out) if code else None
+        if not down:
+            return code, out
+        if pause:
+            time.sleep(pause)
+    pytest.skip(PREFIX + down[:300])
+
+
+def sas_token() -> str:
+    for pause in (60, 120, None):
+        try:
+            r = requests.get("https://planetarycomputer.microsoft.com/api/sas/v1/token/esa-worldcover", timeout=60)
+            if r.status_code not in (429, 502, 503, 504):
+                r.raise_for_status()
+                return r.json()["token"]
+            down = f"the Planetary Computer answered HTTP {r.status_code} for a token"
+        except (requests.ConnectionError, requests.Timeout) as e:
+            down = outage(f"can't reach the Planetary Computer: {' '.join(str(e).split())}")
+            if not down:
+                raise
+        if pause:
+            time.sleep(pause)
+    pytest.skip(PREFIX + down[:300])
+
+
 @pytest.mark.parametrize("case", sorted(CASES))
 def test_live_source(case, tmp_path, schemas, env, capsys, monkeypatch):
     source, dataset, discover = CASES[case]
     monkeypatch.setenv("DATAOPS_DATA_DIR", str(tmp_path))
     if case == "files-azure":  # a SAS token for the container, as the Planetary Computer gives one to anyone
-        token = requests.get("https://planetarycomputer.microsoft.com/api/sas/v1/token/esa-worldcover", timeout=60).json()["token"]
-        monkeypatch.setenv("DATAOPS_AZURE_SASTOKEN", token)
+        monkeypatch.setenv("DATAOPS_AZURE_SASTOKEN", sas_token())
     root = project(tmp_path, schemas, source, dataset)
     if dataset is None:
-        code, out = run(capsys, "discover", "src", "-C", str(root), *discover)
+        code, out = run_again_when_down(capsys, "discover", "src", "-C", str(root), *discover)
         # a listing (PRODUCT), a product's layers (LAYER), or its downloads with the one sync would use
         assert code == 0 and any(t in out for t in ("PRODUCT", "LAYER", "the download sync uses")), out
         return
-    for attempt in range(3):  # a busy public server (Overpass at capacity) is asked again, not counted as a failure
-        code, out = run(capsys, "sync", "-C", str(root), "sites", "--force")
-        if code == 0 or "is busy" not in out:
-            break
-        time.sleep(60 * (attempt + 1))
+    code, out = run_again_when_down(capsys, "sync", "-C", str(root), "sites", "--force")
     assert code == 0 and "sites: loaded" in out, out
