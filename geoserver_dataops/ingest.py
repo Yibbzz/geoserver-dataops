@@ -338,7 +338,9 @@ def load(db: Database, layer: Layer, staging: str) -> str:
         "ogr2ogr", "-f", "PostgreSQL", *remote.input_drivers(layer.source), db.ogr_target(), layer.source, layer.gdal_layer or layer.layer,
         "-nln", f"{db.staging}.{staging}",
         "-lco", "GEOMETRY_NAME=geom", "-lco", "PRECISION=NO",
-        "-nlt", "PROMOTE_TO_MULTI", "-gt", "65536",
+        # CONVERT_TO_LINEAR: curves (a WFS can send MultiSurface) become their straight-line versions, which
+        # PostGIS can make valid (ST_MakeValid refuses curved types) and which every client can draw
+        "-nlt", "PROMOTE_TO_MULTI", "-nlt", "CONVERT_TO_LINEAR", "-gt", "65536",
         "--config", "PG_USE_COPY", "YES",
     ]
     if layer.crs:
