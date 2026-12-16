@@ -1,5 +1,5 @@
 # dataops: ghcr.io/yibbzz/geoserver-dataops. docs/kubernetes.md runs `dataops sync` as a CronJob.
-FROM python:3.14-slim
+FROM python:3.15-slim
 
 # GDAL's command-line tools (ogr2ogr, ogrinfo, gdal_translate) do the reading and loading
 RUN apt-get update \
