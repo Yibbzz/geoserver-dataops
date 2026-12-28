@@ -19,6 +19,7 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-latest
+    timeout-minutes: 60  # it takes 5 to 10; without this a hung source holds it for GitHub's 6 hours
     services:
       postgis:
         image: postgis/postgis:18-3.7
