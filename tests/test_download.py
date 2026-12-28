@@ -8,6 +8,7 @@ import pytest
 import requests
 
 from geoserver_dataops import ingest
+from live_outages import outage
 
 DATA = bytes(range(256)) * 4096 * 4  # 4 MiB: it drops after 2, a whole read of 1 MiB or more
 
@@ -75,5 +76,16 @@ def test_a_server_without_ranges_is_downloaded_again_from_the_start(serve, tmp_p
 
 def test_it_gives_up_in_the_end(serve, tmp_path):
     url, _ = serve(drops=ingest.DOWNLOAD_ATTEMPTS, ranges=True)
-    with pytest.raises(requests.RequestException):
+    with pytest.raises(ingest.LoadError, match=f"^can't reach {url}: "):
         ingest.download(url, tmp_path / "f")
+
+
+def test_a_server_that_never_answers_is_an_outage(serve, tmp_path):
+    """As the daily live checks (tests/live_outages.py) read it: the source shows as unreachable, not as failing."""
+    class Down:
+        def get(self, url, **kwargs):
+            raise requests.ConnectTimeout("Max retries exceeded (Caused by ConnectTimeoutError('Connection timed out'))")
+
+    with pytest.raises(ingest.LoadError) as e:
+        ingest.download("https://example.org/f.zip?key=abc", tmp_path / "f", session=Down())
+    assert outage(f"sites: failed: {e.value}") and "abc" not in str(e.value)
