@@ -251,9 +251,9 @@ def download(url: str, dest: Path, md5: str | None = None, session: requests.Ses
                         md5sum.update(chunk)
                         written += len(chunk)
             break
-        except DROPPED:
+        except DROPPED as e:
             if attempt == DOWNLOAD_ATTEMPTS:
-                raise
+                raise LoadError(f"can't reach {url.split('?')[0]}: {e}") from None
             time.sleep(DOWNLOAD_PAUSE * attempt)
     if md5 and md5sum.hexdigest().lower() != md5.lower():
         raise LoadError(f"the download's MD5 is {md5sum.hexdigest()}, not {md5} as the source says; try again later")

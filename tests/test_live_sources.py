@@ -99,15 +99,21 @@ def run(capsys, *args) -> tuple[int, str]:
     return code, out.out + out.err
 
 
+SLOW_OUTAGE = 180  # seconds
+
+
 def run_again_when_down(capsys, *args) -> tuple[int, str]:
-    """run(), three times when the service is down or busy; down all three times, the test is skipped."""
+    """run(), three times when the service is down or busy; down all three times, the test is skipped. A run that waited
+    minutes for its service has tried enough: a few of those, three times each, would use up the job's hour."""
     for pause in (60, 120, None):
+        started = time.monotonic()
         code, out = run(capsys, *args)
         down = outage(out) if code else None
         if not down:
             return code, out
-        if pause:
-            time.sleep(pause)
+        if pause is None or time.monotonic() - started > SLOW_OUTAGE:
+            break
+        time.sleep(pause)
     pytest.skip(PREFIX + down[:300])
 
 
