@@ -23,6 +23,8 @@ from urllib3.util.retry import Retry
 
 from ..secrets import redact
 
+RETRY_AFTER_MAX = 30  # seconds
+
 
 class SourceError(Exception):
     """The provider couldn't answer; the message is for the user, so credentials in it are masked."""
@@ -83,11 +85,20 @@ class Listing:
     total: int | None = None  # matches at the source, when more exist than were listed
 
 
+class CappedRetry(Retry):
+    """Waits as long as a server's Retry-After asks, up to RETRY_AFTER_MAX: one that is down for maintenance can ask
+    for an hour, and urllib3 would sleep through it before every try."""
+
+    def get_retry_after(self, response):
+        asked = super().get_retry_after(response)
+        return None if asked is None else min(asked, RETRY_AFTER_MAX)
+
+
 def http_session() -> requests.Session:
     """A session that tries again, twice, when a server drops the connection or is briefly unavailable."""
     session = requests.Session()
-    retry = Retry(total=2, connect=2, read=2, status=2, backoff_factor=0.5,
-                  status_forcelist=(502, 503, 504), allowed_methods=("GET", "HEAD"), raise_on_status=False)
+    retry = CappedRetry(total=2, connect=2, read=2, status=2, backoff_factor=0.5,
+                        status_forcelist=(502, 503, 504), allowed_methods=("GET", "HEAD"), raise_on_status=False)
     adapter = HTTPAdapter(max_retries=retry)
     session.mount("https://", adapter)
     session.mount("http://", adapter)
