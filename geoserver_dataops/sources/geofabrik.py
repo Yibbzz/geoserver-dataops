@@ -10,12 +10,15 @@ The version is when Geofabrik last built the file, asked with a one-byte request
 downloaded once it has changed. A region's address (`…-latest-free.shp.zip`) leads to that day's file
 (`…-261228-free.shp.zip`): that file is downloaded, and checked against the MD5 beside it. The MD5 beside
 `latest` can be the day before's for hours after a rebuild.
+
+Requests name geoserver-dataops: Geofabrik refuses some that only say python-requests (HTTP 403).
 """
 
 from __future__ import annotations
 
 import requests
 
+from .. import __version__
 from . import Download, Listing, NotFound, Product, SourceError, http_session, matches
 from .url import probe
 
@@ -31,6 +34,7 @@ class Geofabrik:
     def __init__(self, api_key: str | None = None, url: str | None = None, session: requests.Session | None = None):
         self.base = (url or BASE).rstrip("/")  # a mirror, if given
         self.session = session or http_session()
+        self.session.headers["User-Agent"] = f"geoserver-dataops/{__version__}"
         self._index: list[dict] | None = None
         self._dated: dict[str, str] = {}  # a `latest` address -> the day's file it led to
 
@@ -105,3 +109,8 @@ class Geofabrik:
 
     def download_url(self, download: Download) -> str:
         return self._dated.get(download.url, download.url)  # the file its MD5 is of
+
+    def fetch(self, download: Download, dest) -> str:
+        """Download a file under the same name as the other requests."""
+        from ..ingest import download as http_download
+        return http_download(self.download_url(download), dest, download.md5, session=self.session)

@@ -1,7 +1,7 @@
 """A small Geofabrik on a local port, for the geofabrik source's tests: an index of three regions (one with
 the free shapefiles and an OSM extract, one with only the extract, as large regions are), the files, their
 .md5 files, and Last-Modified for the version. As on the real one, a `latest` address redirects to the day's
-file, and the .md5 beside `latest` is still the day before's."""
+file, the .md5 beside `latest` is still the day before's, and python-requests' own User-Agent is refused."""
 
 import hashlib
 import http.server
@@ -53,6 +53,8 @@ class GeofabrikServer:
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 server.requests.append((self.path, self.headers.get("Range")))
+                if self.headers.get("User-Agent", "").startswith("python-requests"):
+                    return self.send(403, b"", {})
                 if self.path == "/index-v1-nogeom.json":
                     return self.send(200, json.dumps(server.index()).encode(), {})
                 if self.path.endswith(".md5"):

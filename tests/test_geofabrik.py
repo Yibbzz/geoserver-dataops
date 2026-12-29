@@ -4,7 +4,6 @@ import shutil
 
 import pytest
 
-from geoserver_dataops import ingest
 from geoserver_dataops.sources import NotFound, SourceError
 from geoserver_dataops.sources.geofabrik import Geofabrik
 from fake_geofabrik import GeofabrikServer, shapefile_pack
@@ -45,7 +44,7 @@ def test_the_days_file_is_checked_against_its_own_md5(server, tmp_path, region):
     client = Geofabrik(url=server.url)
     chosen = client.product(region).chosen
     assert "-latest" in chosen.url and "-251009" in client.download_url(chosen)
-    ingest.download(client.download_url(chosen), tmp_path / "f", chosen.md5)  # raises if the MD5 is another day's
+    client.fetch(chosen, tmp_path / "f")  # raises if the MD5 is another day's
 
 
 @needs_gdal
