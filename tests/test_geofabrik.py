@@ -39,6 +39,15 @@ def test_the_shapefiles_where_there_are_some_else_the_osm_extract(server):
 
 
 @needs_gdal
+@pytest.mark.parametrize("region", ["test", "big"])
+def test_the_days_file_is_checked_against_its_own_md5(server, tmp_path, region):
+    client = Geofabrik(url=server.url)
+    chosen = client.product(region).chosen
+    assert "-latest" in chosen.url and "-251009" in client.download_url(chosen)
+    client.fetch(chosen, tmp_path / "f")  # raises if the MD5 is another day's
+
+
+@needs_gdal
 def test_what_cant_be_loaded_says_why(server):
     client = Geofabrik(url=server.url)
     with pytest.raises(NotFound):
