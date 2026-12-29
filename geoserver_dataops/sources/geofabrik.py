@@ -7,7 +7,9 @@ that is loaded; for a large region it doesn't make one, and the raw OSM extract 
 GDAL's OSM driver instead (layers points, lines, multilinestrings, multipolygons, other_relations).
 
 The version is when Geofabrik last built the file, asked with a one-byte request, so the file is only
-downloaded once it has changed; it is checked against the MD5 Geofabrik publishes beside it.
+downloaded once it has changed. A region's address (`…-latest-free.shp.zip`) leads to that day's file
+(`…-261228-free.shp.zip`): that file is downloaded, and checked against the MD5 beside it. The MD5 beside
+`latest` can be the day before's for hours after a rebuild.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ class Geofabrik:
         self.base = (url or BASE).rstrip("/")  # a mirror, if given
         self.session = session or http_session()
         self._index: list[dict] | None = None
+        self._dated: dict[str, str] = {}  # a `latest` address -> the day's file it led to
 
     def index(self) -> list[dict]:
         """The regions: Geofabrik's index without the shapes (index-v1-nogeom.json)."""
@@ -87,7 +90,8 @@ class Geofabrik:
         found = probe(self.session, p.chosen.url)  # when it was built: one byte asked for
         # when Geofabrik built the file (shown as its date); the ETag only if the server gives no time
         p.version, p.chosen.size = found.modified or found.version, found.size
-        p.chosen.md5 = self._md5(p.chosen.url)
+        self._dated[p.chosen.url] = found.final_url
+        p.chosen.md5 = self._md5(found.final_url)
         return p
 
     def _md5(self, url: str) -> str | None:
@@ -100,4 +104,4 @@ class Geofabrik:
         return text[0] if text and len(text[0]) == 32 else None
 
     def download_url(self, download: Download) -> str:
-        return download.url
+        return self._dated.get(download.url, download.url)  # the file its MD5 is of
